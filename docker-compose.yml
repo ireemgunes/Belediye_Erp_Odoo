@@ -1,0 +1,52 @@
+services:
+
+  # ─── 1. VERİTABANI (PostgreSQL) ────────────────────────────────────────────
+  db:
+    image: postgres:15-alpine
+    container_name: odoo_db
+    environment:
+      - POSTGRES_DB=${POSTGRES_DB:-postgres}
+      - POSTGRES_USER=${POSTGRES_USER:-odoo}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+    volumes:
+      - odoo-db-data:/var/lib/postgresql/data
+    restart: unless-stopped
+    networks:
+      - odoo-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-odoo}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ─── 2. ODOO UYGULAMA SUNUCUSU ─────────────────────────────────────────────
+  web:
+    image: odoo:17.0
+    container_name: odoo_web
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8069:8069"   # Yalnızca yerel veya ters vekil (reverse proxy) erişimi
+      - "127.0.0.1:8072:8072"   # Canlı sohbet / Longpolling portu
+    environment:
+      - HOST=db
+      - USER=${POSTGRES_USER:-odoo}
+      - PASSWORD=${POSTGRES_PASSWORD}
+    volumes:
+      - odoo-web-data:/var/lib/odoo              # Filestore (belgeler, ekler)
+      - ./config/odoo.conf:/etc/odoo/odoo.conf   # Konfigürasyon dosyası
+      - ./addons:/mnt/extra-addons               # Özel belediye modülleri
+    restart: unless-stopped
+    networks:
+      - odoo-network
+
+# ─── KALICI VERİ ALANLARI (Volumes) ──────────────────────────────────────────
+volumes:
+  odoo-db-data:    # Veritabanı verisi burada saklanır
+  odoo-web-data:   # Odoo filestore burada saklanır
+
+# ─── AĞ YAPISI ───────────────────────────────────────────────────────────────
+networks:
+  odoo-network:
+    driver: bridge
